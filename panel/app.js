@@ -231,10 +231,42 @@ const TOKEN_MIX = { input: 780, output: 63, cacheRead: 24790 };
 const TOKEN_MIX_TOTAL = TOKEN_MIX.input + TOKEN_MIX.output + TOKEN_MIX.cacheRead;
 const ISO_WEEKDAY = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 
+// 中国大陆法定节假日（按国务院办公厅通知整理；节假日全天按谷时匹配，周末同样全天谷时）。
+// 来源：2026 年国办发明电〔2025〕7 号、2027 年国办发明电〔2026〕10 号；后续年份需逐年补充。
+function dateRange(start, end) {
+  const out = [];
+  let cur = new Date(`${start}T00:00:00Z`);
+  const last = new Date(`${end}T00:00:00Z`);
+  while (cur <= last) {
+    out.push(cur.toISOString().slice(0, 10));
+    cur = new Date(cur.getTime() + 86400000);
+  }
+  return out;
+}
+const CN_HOLIDAYS = new Set([
+  ...dateRange("2026-01-01", "2026-01-03"),
+  ...dateRange("2026-02-15", "2026-02-23"),
+  ...dateRange("2026-04-04", "2026-04-06"),
+  ...dateRange("2026-05-01", "2026-05-05"),
+  ...dateRange("2026-06-19", "2026-06-21"),
+  ...dateRange("2026-09-25", "2026-09-27"),
+  ...dateRange("2026-10-01", "2026-10-07"),
+  ...dateRange("2027-01-01", "2027-01-03"),
+  ...dateRange("2027-02-05", "2027-02-13"),
+  ...dateRange("2027-04-03", "2027-04-05"),
+  ...dateRange("2027-05-01", "2027-05-05"),
+  "2027-06-09",
+  "2027-09-15",
+  ...dateRange("2027-10-01", "2027-10-07")
+]);
+
 function zonedClock(now, timeZone) {
   try {
     const parts = new Intl.DateTimeFormat("en-US", {
       timeZone: timeZone || "Asia/Shanghai",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
       weekday: "short",
       hour: "2-digit",
       minute: "2-digit",
@@ -242,11 +274,16 @@ function zonedClock(now, timeZone) {
     }).formatToParts(now);
     const get = type => (parts.find(p => p.type === type) || {}).value;
     return {
+      date: `${get("year")}-${get("month")}-${get("day")}`,
       day: ISO_WEEKDAY[get("weekday")] || 7,
       minutes: (Number(get("hour")) % 24) * 60 + Number(get("minute"))
     };
   } catch {
-    return { day: now.getUTCDay() || 7, minutes: now.getUTCHours() * 60 + now.getUTCMinutes() };
+    return {
+      date: now.toISOString().slice(0, 10),
+      day: now.getUTCDay() || 7,
+      minutes: now.getUTCHours() * 60 + now.getUTCMinutes()
+    };
   }
 }
 
@@ -266,7 +303,9 @@ function pricingForNow(dp, now) {
   if (!dp || typeof dp !== "object") return null;
   if (dp.mode === "time_tiered" && Array.isArray(dp.bands) && dp.bands.length) {
     const clock = zonedClock(now, dp.timezone || "Asia/Shanghai");
-    const band = dp.bands.find(b => bandMatches(b, clock.day, clock.minutes));
+    // 法定节假日即使是工作日也按周末规则匹配，从而全天取谷时。
+    const bandDay = CN_HOLIDAYS.has(clock.date) ? 6 : clock.day;
+    const band = dp.bands.find(b => bandMatches(b, bandDay, clock.minutes));
     if (!band || !band.rates) return null;
     const inputs = dp.bands.map(b => Number(b.rates && b.rates.input)).filter(Number.isFinite);
     const lo = Math.min(...inputs);
