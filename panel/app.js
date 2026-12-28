@@ -153,6 +153,7 @@ function quotaWindow(plans) {
 
 const ICON_REFRESH = `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7M13.2 2.4v2.9h-2.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ICON_TRASH = `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.8 4.4h10.4M6.2 4.4V3.1h3.6v1.3M4.2 4.4l.6 8.2h6.4l.6-8.2M6.6 6.8v3.6M9.4 6.8v3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ICON_CHEVRON = `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4.5 6.2L8 9.7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 function renderAccount(a) {
   const s = a.snapshot || {};
@@ -171,25 +172,30 @@ function renderAccount(a) {
 
   const sub = (subs.subscriptions || [])[0];
   const renewal = sub ? (sub.cancellation === "confirmed" ? "已取消自动续费" : "自动续费中") : "无订阅";
-  const priceHtml = sub
-    ? `<div class="plan-price"><b>${(sub.recurring_amount_fen / 100).toFixed(2)} ${esc(sub.currency || "")}</b>${renewal}</div>`
-    : `<div class="plan-price"><b>—</b>${renewal}</div>`;
+  const priceText = sub ? `${(sub.recurring_amount_fen / 100).toFixed(2)} ${esc(sub.currency || "")}`.trim() : "—";
 
   const statusBadge = ent && ent.state === "active"
-    ? `<span class="badge ok">● 有效</span>`
-    : `<span class="badge warn">${esc((ent && ent.state) || "未知")}</span>`;
+    ? `<span class="badge ok"><i></i>有效</span>`
+    : `<span class="badge warn"><i></i>${esc((ent && ent.state) || "未知")}</span>`;
 
   const q = quotaWindow(plans);
-  let quotaHtml = `<div class="meta">无额度数据</div>`;
+  let quotaLow = false;
+  let quotaHtml = `<div class="eyebrow">本月额度</div><div class="quota-empty">暂无额度数据</div>`;
   if (q && q.win) {
     const w = q.win;
     const pct = w.limit_units ? Math.max(0, Math.min(100, w.remaining_units / w.limit_units * 100)) : 0;
+    quotaLow = pct < 20;
     quotaHtml = `
-      <div class="bar-row"><span>剩余额度</span><b>${pct.toFixed(2)}%</b></div>
-      <div class="bar${pct < 20 ? " low" : ""}"><i style="width:${pct.toFixed(2)}%"></i></div>
-      <div class="meta">本期至 ${fmt(w.next_recovery_at)} · 上限 ${(w.limit_units / 1e8).toFixed(2)} 元额度</div>`;
+      <div class="quota-head"><span class="eyebrow">本月额度</span><b class="quota-pct">${pct.toFixed(0)}%</b></div>
+      <div class="bar"><i style="width:${pct.toFixed(2)}%"></i></div>
+      <div class="quota-meta">
+        <span>可用 ${(w.remaining_units / 1e8).toFixed(2)} 元</span>
+        <span>上限 ${(w.limit_units / 1e8).toFixed(2)} 元</span>
+      </div>
+      <div class="quota-reset">${fmt(w.next_recovery_at)} 重置</div>`;
   }
 
+  const totalCost = usage.reduce((sum, u) => sum + (u.charged_units || 0), 0) / 1e8;
   const rows = usage.slice(0, 15).map(u => `
     <tr>
       <td class="model" title="${esc(u.model_id)}">${esc(u.model_id)}</td>
@@ -205,11 +211,15 @@ function renderAccount(a) {
     <div class="card-head">
       <div class="identity">
         <div class="avatar" aria-hidden="true">${esc(String(phone).slice(-2))}</div>
-        <div>
-          <div class="phone">${esc(phone)}</div>
-          <div class="badges">
+        <div class="identity-main">
+          <div class="phone-row">
+            <span class="phone">${esc(phone)}</span>
             ${statusBadge}
-            <span class="badge">网页 ${esc(closure.active_web_sessions ?? "—")} · 客户端 ${esc(closure.active_device_sessions ?? "—")}</span>
+          </div>
+          <div class="subline">
+            <span>网页 ${esc(closure.active_web_sessions ?? "—")} · 客户端 ${esc(closure.active_device_sessions ?? "—")}</span>
+            <span class="sep">/</span>
+            <span>${renewal}</span>
           </div>
         </div>
       </div>
@@ -219,31 +229,29 @@ function renderAccount(a) {
       </div>
     </div>
 
-    <div class="plan">
-      <div class="plan-top">
-        <div>
-          <div class="eyebrow">当前套餐</div>
-          <div class="plan-name">${esc(plan.display_name || "—")}</div>
+    <div class="plan-quota">
+      <section class="plan-col">
+        <div class="eyebrow">当前套餐</div>
+        <div class="plan-title-row">
+          <span class="plan-name">${esc(plan.display_name || "—")}</span>
+          <span class="plan-price">${priceText}</span>
         </div>
-        ${priceHtml}
-      </div>
-      <div class="plan-meta">${fmt(ent && ent.starts_at)} 至 ${fmt(ent && ent.expires_at)}</div>
-      ${highlights ? `<ul class="highlights">${highlights}</ul>` : ""}
-      ${models ? `<div class="chips">${models}</div>` : ""}
+        <div class="plan-meta">${fmt(ent && ent.starts_at)} 至 ${fmt(ent && ent.expires_at)}</div>
+        ${highlights ? `<ul class="highlights">${highlights}</ul>` : ""}
+        ${models ? `<div class="chips">${models}</div>` : ""}
+      </section>
+      <section class="quota-col${quotaLow ? " low" : ""}">
+        ${quotaHtml}
+      </section>
     </div>
 
-    <div class="section">
-      <div class="section-title"><span>订阅月额度</span></div>
-      ${quotaHtml}
-    </div>
-
-    <div class="section">
+    <div class="usage-section">
       ${usage.length ? `
-      <details class="usage" open>
+      <details class="usage">
         <summary>
-          <span>近期请求记录</span>
-          <span class="count">共 ${usage.length} 条 · 显示 ${Math.min(usage.length, 15)} 条</span>
-          <span class="caret">▶</span>
+          <span class="usage-label">近期请求</span>
+          <span class="usage-meta">${usage.length} 条 · ¥${totalCost.toFixed(2)}</span>
+          <span class="caret">${ICON_CHEVRON}</span>
         </summary>
         <div class="table-wrap">
           <table>
@@ -251,7 +259,7 @@ function renderAccount(a) {
             <tbody>${rows}</tbody>
           </table>
         </div>
-      </details>` : `<div class="section-title"><span>近期请求记录</span></div><div class="meta">暂无请求记录</div>`}
+      </details>` : `<div class="usage-empty">近期无请求记录</div>`}
     </div>
   </article>`;
 }
