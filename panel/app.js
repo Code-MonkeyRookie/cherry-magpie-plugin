@@ -201,6 +201,32 @@ function quotaWindow(plans) {
   return { ent, pool, win };
 }
 
+// 官方 remaining_units 会先扣掉在途请求的 active_reserved_units，导致百分比短暂偏低。
+// 主显示用已结算口径 limit_units - used_units；含在途预留的剩余单独作为预估值展示。
+function quotaNumbers(win) {
+  if (!win) return null;
+  const limit = Number(win.limit_units);
+  if (!Number.isFinite(limit) || limit <= 0) return null;
+  const used = Number(win.used_units);
+  const remaining = Number(win.remaining_units);
+  const reservedRaw = Number(win.active_reserved_units);
+  const reserved = Number.isFinite(reservedRaw) && reservedRaw > 0 ? reservedRaw : 0;
+  let settled;
+  if (Number.isFinite(used)) settled = limit - used;
+  else if (Number.isFinite(remaining)) settled = remaining + reserved;
+  else return null;
+  settled = Math.max(0, Math.min(limit, settled));
+  const estimatedRaw = Number.isFinite(remaining) ? remaining : settled - reserved;
+  const estimated = Math.max(0, Math.min(settled, estimatedRaw));
+  return {
+    limit,
+    used: Number.isFinite(used) ? used : null,
+    reserved,
+    settled,
+    estimated
+  };
+}
+
 // 套餐模型自带的「月度用量上限」：money 用 display_limit_units（单位 1e-6 元），requests 用 limit_units（次数）。
 function modelAllowances(plan) {
   const models = Array.isArray(plan && plan.models) ? plan.models : [];
@@ -362,15 +388,22 @@ function fmtAllowance(item, raw, minDigits = 0, maxDigits = 2) {
 function renderAllowances(plan, win) {
   const list = modelAllowances(plan);
   if (!list.length) return "";
-  const limitUnits = Number(win && win.limit_units);
-  const remainingUnits = Number(win && win.remaining_units);
-  const remainRatio = Number.isFinite(limitUnits) && limitUnits > 0 && Number.isFinite(remainingUnits)
-    ? Math.max(0, Math.min(1, remainingUnits / limitUnits))
+  const qn = quotaNumbers(win);
+  const remainRatio = qn
+    ? Math.max(0, Math.min(1, qn.settled / qn.limit))
+    : null;
+  const estRatio = qn
+    ? Math.max(0, Math.min(1, qn.estimated / qn.limit))
     : null;
   const rolling = list.find(item => item.window === "rolling" && item.duration > 0);
   const note = rolling ? `${Math.round(rolling.duration / 86400)} 天滚动额度` : "单一模型折算上限";
   const remainPct = remainRatio === null ? null : remainRatio * 100;
-  const headNote = remainPct === null ? note : `剩余 ${remainPct.toFixed(2)}% · ${note}`;
+  const estPct = estRatio === null ? null : estRatio * 100;
+  const headNote = remainPct === null
+    ? note
+    : (qn.reserved > 0
+      ? `剩余 ${remainPct.toFixed(2)}% · 含在途 ${estPct.toFixed(2)}% · ${note}`
+      : `剩余 ${remainPct.toFixed(2)}% · ${note}`);
   const now = new Date();
   const items = list.map(item => {
     const width = remainPct === null ? 0 : Math.max(0, Math.min(100, remainPct));
@@ -438,24 +471,33 @@ function renderAccount(a) {
     <div class="quota-meta"><span>暂无额度数据</span></div>`;
   if (q && q.win) {
     const w = q.win;
-    const pct = w.limit_units ? Math.max(0, Math.min(100, w.remaining_units / w.limit_units * 100)) : 0;
+    const qn = quotaNumbers(w);
+    const pct = qn ? Math.max(0, Math.min(100, qn.settled / qn.limit * 100)) : 0;
+    const estPct = qn ? Math.max(0, Math.min(100, qn.estimated / qn.limit * 100)) : 0;
+    const reservedMoney = qn && qn.reserved > 0
+      ? fmtAllowance({ kind: "money", currency: "CNY" }, qn.reserved, 2, 2)
+      : "";
+    const estHtml = qn
+      ? `预估剩余 <b>${estPct.toFixed(2)}%</b>${qn.reserved > 0 ? `（在途预留 ${esc(reservedMoney)}）` : ""}`
+      : "";
     quotaLow = pct < 20;
     quotaHtml = `
       <div class="quota-head"><span class="eyebrow">本月剩余额度</span><b class="quota-pct">${pct.toFixed(2)}%</b></div>
       <div class="bar"><i style="width:${pct.toFixed(2)}%"></i></div>
       <div class="quota-meta">
+        <span class="quota-est">${estHtml}</span>
         <span>${fmt(w.next_recovery_at)} 重置</span>
       </div>`;
   }
 
-  const totalCost = usage.reduce((sum, u) => sum + (u.charged_units || 0), 0) / 1e8;
+  const totalCost = usage.reduce((sum, u) => sum + (Number(u.charged_units) || 0), 0) / 1e6;
   const rows = usage.slice(0, 15).map(u => `
     <tr>
       <td class="model" title="${esc(u.model_id)}">${esc(u.model_id)}</td>
       <td class="num">${esc(u.input_tokens)}</td>
       <td class="num">${esc(u.output_tokens)}</td>
       <td class="num">${esc(u.reasoning_tokens || 0)}</td>
-      <td class="num cost">${(u.charged_units / 1e8).toFixed(4)}</td>
+      <td class="num cost">${((Number(u.charged_units) || 0) / 1e6).toFixed(6)}</td>
       <td class="num">${fmt(u.requested_at)}</td>
     </tr>`).join("");
 
