@@ -9,6 +9,13 @@ const fmt = iso => {
   const p = n => String(n).padStart(2, "0");
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
+const fmtDay = iso => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d)) return String(iso);
+  const p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())}`;
+};
 const fmtRefreshStamp = value => {
   if (!value) return "—";
   const d = value instanceof Date ? value : new Date(value);
@@ -176,6 +183,8 @@ function renderAccount(a) {
   const disp = plan.display || {};
   const highlights = (disp.highlights || []).map(h => `<li>${esc(h)}</li>`).join("");
   const models = (plan.models || []).map(m => `<span class="chip">${esc(m.display_name || m.id)}</span>`).join("");
+  const featureCount = (disp.highlights || []).length;
+  const modelCount = (plan.models || []).length;
 
   const sub = (subs.subscriptions || [])[0];
   const renewal = sub ? (sub.cancellation === "confirmed" ? "已取消自动续费" : "自动续费中") : "无订阅";
@@ -187,7 +196,9 @@ function renderAccount(a) {
 
   const q = quotaWindow(plans);
   let quotaLow = false;
-  let quotaHtml = `<div class="eyebrow">本月额度</div><div class="quota-empty">暂无额度数据</div>`;
+  let quotaHtml = `<div class="quota-head"><span class="eyebrow">本月额度</span><b class="quota-pct">—</b></div>
+    <div class="bar"><i style="width:0%"></i></div>
+    <div class="quota-meta"><span>暂无额度数据</span></div>`;
   if (q && q.win) {
     const w = q.win;
     const pct = w.limit_units ? Math.max(0, Math.min(100, w.remaining_units / w.limit_units * 100)) : 0;
@@ -196,10 +207,9 @@ function renderAccount(a) {
       <div class="quota-head"><span class="eyebrow">本月额度</span><b class="quota-pct">${pct.toFixed(0)}%</b></div>
       <div class="bar"><i style="width:${pct.toFixed(2)}%"></i></div>
       <div class="quota-meta">
-        <span>可用 ${(w.remaining_units / 1e8).toFixed(2)} 元</span>
-        <span>上限 ${(w.limit_units / 1e8).toFixed(2)} 元</span>
-      </div>
-      <div class="quota-reset">${fmt(w.next_recovery_at)} 重置</div>`;
+        <span>可用 ${(w.remaining_units / 1e8).toFixed(2)} / ${(w.limit_units / 1e8).toFixed(2)} 元</span>
+        <span>${fmtDay(w.next_recovery_at)} 重置</span>
+      </div>`;
   }
 
   const totalCost = usage.reduce((sum, u) => sum + (u.charged_units || 0), 0) / 1e8;
@@ -214,60 +224,62 @@ function renderAccount(a) {
     </tr>`).join("");
 
   return `
-  <article class="card" data-id="${esc(a.id)}">
-    <div class="card-head">
-      <div class="identity">
+  <article class="account-row" data-id="${esc(a.id)}">
+    <div class="account-main">
+      <div class="account-id">
         <div class="avatar" aria-hidden="true">${esc(String(phone).slice(-2))}</div>
-        <div class="identity-main">
+        <div class="id-main">
           <div class="phone-row">
             <span class="phone">${esc(phone)}</span>
             ${statusBadge}
           </div>
-          <div class="subline">
-            <span>网页 ${esc(closure.active_web_sessions ?? "—")} · 客户端 ${esc(closure.active_device_sessions ?? "—")}</span>
-            <span class="sep">/</span>
-            <span>${renewal}</span>
-          </div>
+          <div class="subline">网页 ${esc(closure.active_web_sessions ?? "—")} · 客户端 ${esc(closure.active_device_sessions ?? "—")}</div>
         </div>
       </div>
-      <div class="ops">
+
+      <div class="account-plan">
+        <div class="eyebrow">当前套餐</div>
+        <div class="plan-line">
+          <strong class="plan-name">${esc(plan.display_name || "—")}</strong>
+          <span class="plan-price">${priceText}</span>
+        </div>
+        <div class="plan-meta">${renewal} · ${fmtDay(ent && ent.starts_at)} — ${fmtDay(ent && ent.expires_at)}</div>
+      </div>
+
+      <div class="account-quota${quotaLow ? " low" : ""}">
+        ${quotaHtml}
+      </div>
+
+      <div class="account-actions">
         <button class="icon-btn" data-act="refresh" title="刷新数据" aria-label="刷新数据">${ICON_REFRESH}</button>
         <button class="icon-btn danger" data-act="remove" title="移除账号" aria-label="移除账号">${ICON_TRASH}</button>
       </div>
     </div>
 
-    <div class="plan-quota">
-      <section class="plan-col">
-        <div class="eyebrow">当前套餐</div>
-        <div class="plan-title-row">
-          <span class="plan-name">${esc(plan.display_name || "—")}</span>
-          <span class="plan-price">${priceText}</span>
+    <details class="usage">
+      <summary>
+        <span class="more-label">套餐权益与请求记录</span>
+        <span class="more-meta">${featureCount} 项权益 · ${modelCount} 个模型 · ${usage.length} 条请求${usage.length ? ` · ¥${totalCost.toFixed(2)}` : ""}</span>
+        <span class="caret">${ICON_CHEVRON}</span>
+      </summary>
+      <div class="account-detail">
+        <div class="detail-plan">
+          <div class="eyebrow">套餐权益</div>
+          ${highlights ? `<ul class="highlights">${highlights}</ul>` : `<div class="muted-empty">暂无权益信息</div>`}
+          ${models ? `<div class="chips">${models}</div>` : ""}
         </div>
-        <div class="plan-meta">${fmt(ent && ent.starts_at)} 至 ${fmt(ent && ent.expires_at)}</div>
-        ${highlights ? `<ul class="highlights">${highlights}</ul>` : ""}
-        ${models ? `<div class="chips">${models}</div>` : ""}
-      </section>
-      <section class="quota-col${quotaLow ? " low" : ""}">
-        ${quotaHtml}
-      </section>
-    </div>
-
-    <div class="usage-section">
-      ${usage.length ? `
-      <details class="usage">
-        <summary>
-          <span class="usage-label">近期请求</span>
-          <span class="usage-meta">${usage.length} 条 · ¥${totalCost.toFixed(2)}</span>
-          <span class="caret">${ICON_CHEVRON}</span>
-        </summary>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>模型</th><th class="num">输入</th><th class="num">输出</th><th class="num">推理</th><th class="num">费用(元)</th><th class="num">时间</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
+        <div class="detail-usage">
+          <div class="eyebrow">近期请求</div>
+          ${usage.length ? `
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>模型</th><th class="num">输入</th><th class="num">输出</th><th class="num">推理</th><th class="num">费用(元)</th><th class="num">时间</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>` : `<div class="muted-empty">暂无请求记录</div>`}
         </div>
-      </details>` : `<div class="usage-empty">近期无请求记录</div>`}
-    </div>
+      </div>
+    </details>
   </article>`;
 }
 
@@ -289,19 +301,19 @@ function render() {
   const list = $("list");
   const has = accounts.length > 0;
   const openUsage = new Set();
-  const hadCards = list.querySelectorAll(".card").length > 0;
-  if (hadCards) {
+  const hadRows = list.querySelectorAll(".account-row").length > 0;
+  if (hadRows) {
     list.querySelectorAll("details.usage").forEach(d => {
-      const id = d.closest(".card")?.dataset.id;
+      const id = d.closest(".account-row")?.dataset.id;
       if (d.open && id) openUsage.add(id);
     });
   }
   $("empty").hidden = has;
   $("overview").hidden = !has;
   list.innerHTML = accounts.map(renderAccount).join("");
-  if (hadCards) {
+  if (hadRows) {
     list.querySelectorAll("details.usage").forEach(d => {
-      const id = d.closest(".card")?.dataset.id;
+      const id = d.closest(".account-row")?.dataset.id;
       d.open = openUsage.has(id);
     });
   }
@@ -309,8 +321,8 @@ function render() {
 
   list.querySelectorAll("button[data-act]").forEach(btn => {
     btn.onclick = async () => {
-      const card = btn.closest(".card");
-      const id = card.dataset.id;
+      const row = btn.closest(".account-row");
+      const id = row.dataset.id;
       if (btn.dataset.act === "remove") {
         const ok = await askConfirm("移除账号", "确定移除这个账号？会话记录将从本地删除。", "移除");
         if (!ok) return;

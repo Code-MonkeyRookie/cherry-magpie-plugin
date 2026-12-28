@@ -35,25 +35,21 @@
   </header>
 
   <div class="content">
-    <section class="overview" id="overview" hidden>
-      <div class="stat">
-        <span class="stat-k">已保存账号</span>
-        <strong id="stat-accounts">0</strong>
-        <span class="stat-s">会话只存本机</span>
+    <section class="page-summary" id="overview" hidden>
+      <div class="summary-title">
+        <h2>账号</h2>
+        <span class="summary-count"><span id="stat-accounts">0</span> 个</span>
       </div>
-      <div class="stat">
-        <span class="stat-k">生效套餐</span>
-        <strong id="stat-active">0</strong>
-        <span class="stat-s">订阅状态有效</span>
-      </div>
-      <div class="stat">
-        <span class="stat-k">已统计费用</span>
-        <strong id="stat-cost">¥0.00</strong>
-        <span class="stat-s">来自请求记录</span>
+      <div class="summary-meta">
+        <span><b id="stat-active">0</b> 个生效套餐</span>
+        <span class="summary-sep">·</span>
+        <span>累计费用 <b id="stat-cost">¥0.00</b></span>
+        <span class="summary-sep">·</span>
+        <span>会话只存本机</span>
       </div>
     </section>
 
-    <main id="list" class="grid"></main>
+    <main id="list" class="account-list"></main>
 
     <section id="empty" class="empty" hidden>
       <div class="empty-icon" aria-hidden="true">
