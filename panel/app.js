@@ -79,7 +79,33 @@ $("add-btn").onclick = openLogin;
 $("empty-add").onclick = openLogin;
 $("login-close").onclick = closeLogin;
 $("login-mask").addEventListener("click", e => { if (e.target === $("login-mask")) closeLogin(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("login-mask").hidden) closeLogin(); });
+
+// 插件运行在 sandbox="allow-scripts" 的 frame 中，原生 confirm() 会被浏览器忽略并始终返回 false，
+// 因此删除确认改用页面内弹窗。
+let confirmResolve = null;
+function askConfirm(title, message, okText = "确定") {
+  return new Promise(resolve => {
+    confirmResolve = resolve;
+    $("confirm-title").textContent = title;
+    $("confirm-sub").textContent = message;
+    $("confirm-ok").textContent = okText;
+    $("confirm-mask").hidden = false;
+    $("confirm-ok").focus();
+  });
+}
+function closeConfirm(ok) {
+  $("confirm-mask").hidden = true;
+  const resolve = confirmResolve;
+  confirmResolve = null;
+  if (resolve) resolve(Boolean(ok));
+}
+$("confirm-ok").onclick = () => closeConfirm(true);
+$("confirm-cancel").onclick = () => closeConfirm(false);
+$("confirm-mask").addEventListener("click", e => { if (e.target === $("confirm-mask")) closeConfirm(false); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !$("login-mask").hidden) closeLogin();
+  if (e.key === "Escape" && !$("confirm-mask").hidden) closeConfirm(false);
+});
 
 // ---------- 粘贴 Cookie 添加账号 ----------
 $("cookie-btn").onclick = async () => {
@@ -242,9 +268,23 @@ function renderStats() {
 function render() {
   const list = $("list");
   const has = accounts.length > 0;
+  const openUsage = new Set();
+  const hadCards = list.querySelectorAll(".card").length > 0;
+  if (hadCards) {
+    list.querySelectorAll("details.usage").forEach(d => {
+      const id = d.closest(".card")?.dataset.id;
+      if (d.open && id) openUsage.add(id);
+    });
+  }
   $("empty").hidden = has;
   $("overview").hidden = !has;
   list.innerHTML = accounts.map(renderAccount).join("");
+  if (hadCards) {
+    list.querySelectorAll("details.usage").forEach(d => {
+      const id = d.closest(".card")?.dataset.id;
+      d.open = openUsage.has(id);
+    });
+  }
   renderStats();
 
   list.querySelectorAll("button[data-act]").forEach(btn => {
@@ -252,7 +292,8 @@ function render() {
       const card = btn.closest(".card");
       const id = card.dataset.id;
       if (btn.dataset.act === "remove") {
-        if (!confirm("确定移除这个账号？会话记录将从本地删除。")) return;
+        const ok = await askConfirm("移除账号", "确定移除这个账号？会话记录将从本地删除。", "移除");
+        if (!ok) return;
         try {
           await api(`api/accounts/${encodeURIComponent(id)}`, "DELETE");
           await loadAccounts();
@@ -265,7 +306,7 @@ function render() {
         btn.classList.add("spin");
         btn.disabled = true;
         try {
-          await api(`api/accounts/${encodeURIComponent(id)}/refresh`, "POST");
+          await refreshAccount(id);
           await loadAccounts();
           toast("数据已刷新", "ok");
         } catch (e) {
@@ -286,6 +327,29 @@ async function loadAccounts() {
   $("conn-state").className = "conn ok";
   $("conn-state").innerHTML = "<i></i>本地服务已连接";
 }
+
+function refreshAccount(id) {
+  return api(`api/accounts/${encodeURIComponent(id)}/refresh`, "POST");
+}
+
+// 每分钟自动刷新所有已保存账号的数据；手动操作或上一次自动刷新未结束时跳过本轮。
+let autoRefreshing = false;
+async function autoRefreshAccounts() {
+  if (autoRefreshing || !accounts.length) return;
+  autoRefreshing = true;
+  try {
+    const ids = accounts.map(a => a.id);
+    const results = await Promise.allSettled(ids.map(refreshAccount));
+    await loadAccounts();
+    const failed = results.filter(r => r.status === "rejected").length;
+    if (failed) console.warn(`[cherry-dashboard] 自动刷新失败 ${failed} 个账号`);
+  } catch (e) {
+    console.warn("[cherry-dashboard] 自动刷新异常:", e);
+  } finally {
+    autoRefreshing = false;
+  }
+}
+setInterval(autoRefreshAccounts, 60 * 1000);
 
 loadAccounts().catch(e => {
   $("conn-state").className = "conn bad";
