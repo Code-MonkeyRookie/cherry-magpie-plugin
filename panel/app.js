@@ -369,11 +369,11 @@ function renderAllowances(plan, win) {
     : null;
   const rolling = list.find(item => item.window === "rolling" && item.duration > 0);
   const note = rolling ? `${Math.round(rolling.duration / 86400)} 天滚动额度` : "单一模型折算上限";
-  const usedPct = remainRatio === null ? null : (1 - remainRatio) * 100;
-  const headNote = usedPct === null ? note : `已占用 ${usedPct.toFixed(2)}% · ${note}`;
+  const remainPct = remainRatio === null ? null : remainRatio * 100;
+  const headNote = remainPct === null ? note : `剩余 ${remainPct.toFixed(2)}% · ${note}`;
   const now = new Date();
   const items = list.map(item => {
-    const width = usedPct === null ? 0 : Math.max(0, Math.min(100, usedPct));
+    const width = remainPct === null ? 0 : Math.max(0, Math.min(100, remainPct));
     const remainRaw = remainRatio === null ? null : item.raw * remainRatio;
     const tokenEst = remainRaw === null ? null : estimateTokens(item, remainRaw, now);
     const remainHtml = remainRaw === null
