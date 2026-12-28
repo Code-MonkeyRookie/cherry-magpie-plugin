@@ -90,7 +90,7 @@ $("cookie-btn").onclick = async () => {
   btn.disabled = true;
   btn.textContent = "验证中…";
   try {
-    const r = await api("/api/login/cookie", "POST", { cookie });
+    const r = await api("api/login/cookie", "POST", { cookie });
     if (r.ok) {
       closeLogin();
       resetLoginForm();
@@ -254,7 +254,7 @@ function render() {
       if (btn.dataset.act === "remove") {
         if (!confirm("确定移除这个账号？会话记录将从本地删除。")) return;
         try {
-          await api(`/api/accounts/${encodeURIComponent(id)}`, "DELETE");
+          await api(`api/accounts/${encodeURIComponent(id)}`, "DELETE");
           await loadAccounts();
           toast("账号已移除", "ok");
         } catch (e) {
@@ -265,7 +265,7 @@ function render() {
         btn.classList.add("spin");
         btn.disabled = true;
         try {
-          await api(`/api/accounts/${encodeURIComponent(id)}/refresh`, "POST");
+          await api(`api/accounts/${encodeURIComponent(id)}/refresh`, "POST");
           await loadAccounts();
           toast("数据已刷新", "ok");
         } catch (e) {
@@ -280,7 +280,7 @@ function render() {
 }
 
 async function loadAccounts() {
-  const r = await api("/api/accounts");
+  const r = await api("api/accounts");
   accounts = r.accounts || [];
   render();
   $("conn-state").className = "conn ok";
