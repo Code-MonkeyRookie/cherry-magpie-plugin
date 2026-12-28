@@ -224,25 +224,30 @@ function modelAllowances(plan) {
   return list;
 }
 
-function fmtAllowance(item) {
-  if (item.kind === "requests") return `${item.raw} 次`;
-  const value = item.raw / 1e6;
+function fmtAllowance(item, raw, minDigits = 0, maxDigits = 2) {
+  if (item.kind === "requests") return `${Math.round(raw)} 次`;
+  const value = raw / 1e6;
   try {
     return new Intl.NumberFormat("zh-CN", {
       style: "currency",
       currency: item.currency || "CNY",
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: minDigits,
+      maximumFractionDigits: maxDigits,
       currencyDisplay: "narrowSymbol"
     }).format(value);
   } catch {
-    return `¥${Number(value.toFixed(2))}`;
+    return `¥${value.toFixed(maxDigits)}`;
   }
 }
 
-function renderAllowances(plan) {
+function renderAllowances(plan, win) {
   const list = modelAllowances(plan);
   if (!list.length) return "";
+  const limitUnits = Number(win && win.limit_units);
+  const remainingUnits = Number(win && win.remaining_units);
+  const remainRatio = Number.isFinite(limitUnits) && limitUnits > 0 && Number.isFinite(remainingUnits)
+    ? Math.max(0, Math.min(1, remainingUnits / limitUnits))
+    : null;
   const maxByGroup = new Map();
   for (const item of list) {
     const key = `${item.kind}:${item.currency}`;
@@ -253,13 +258,17 @@ function renderAllowances(plan) {
   const items = list.map(item => {
     const max = maxByGroup.get(`${item.kind}:${item.currency}`) || 0;
     const width = max > 0 ? Math.max(0, Math.min(100, item.raw / max * 100)) : 0;
+    const remainHtml = remainRatio === null
+      ? ""
+      : `<div class="limit-remain"><span>约剩</span><b>${esc(fmtAllowance(item, item.raw * remainRatio, 2, 2))}</b></div>`;
     return `
       <div class="limit-item">
         <div class="limit-top">
           <span class="limit-name" title="${esc(item.name)}">${esc(item.name)}</span>
-          <span class="limit-val"><span>最高</span>${esc(fmtAllowance(item))}</span>
+          <span class="limit-val"><span>最高</span>${esc(fmtAllowance(item, item.raw, 0, 2))}</span>
         </div>
         <div class="limit-track" aria-hidden="true"><i style="width:${width.toFixed(2)}%"></i></div>
+        ${remainHtml}
       </div>`;
   }).join("");
   return `
@@ -362,7 +371,7 @@ function renderAccount(a) {
       </div>
     </div>
 
-    ${renderAllowances(plan)}
+    ${renderAllowances(plan, q && q.win)}
 
     <details class="usage">
       <summary>

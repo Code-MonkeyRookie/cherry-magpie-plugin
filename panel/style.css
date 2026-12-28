@@ -379,6 +379,11 @@ a:hover{text-decoration:underline}
   display:block;height:100%;border-radius:inherit;
   background:var(--berry);opacity:.8;
 }
+.limit-remain{
+  display:flex;align-items:baseline;justify-content:flex-end;gap:4px;
+  margin-top:5px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;
+}
+.limit-remain b{font-size:12px;font-weight:600;color:var(--ink-2)}
 
 /* ---------- 展开详情 ---------- */
 details.usage summary{
