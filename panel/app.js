@@ -217,11 +217,91 @@ function modelAllowances(plan) {
       kind: requests ? "requests" : "money",
       currency: a.currency || "CNY",
       raw,
+      pricing: m.display_pricing || null,
       window: a.window_type || "",
       duration: Number(a.duration_seconds) || 0
     });
   }
   return list;
+}
+
+// 用户日常用量结构（来自最近统计：输入 780M、输出 63M、缓存 24.79B）。
+// 单位均为百万 token；用来把单价换算成「混合 token 平均成本」。
+const TOKEN_MIX = { input: 780, output: 63, cacheRead: 24790 };
+const TOKEN_MIX_TOTAL = TOKEN_MIX.input + TOKEN_MIX.output + TOKEN_MIX.cacheRead;
+const ISO_WEEKDAY = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+
+function zonedClock(now, timeZone) {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timeZone || "Asia/Shanghai",
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23"
+    }).formatToParts(now);
+    const get = type => (parts.find(p => p.type === type) || {}).value;
+    return {
+      day: ISO_WEEKDAY[get("weekday")] || 7,
+      minutes: (Number(get("hour")) % 24) * 60 + Number(get("minute"))
+    };
+  } catch {
+    return { day: now.getUTCDay() || 7, minutes: now.getUTCHours() * 60 + now.getUTCMinutes() };
+  }
+}
+
+function bandMatches(band, day, minutes) {
+  const days = Array.isArray(band.weekdays) ? band.weekdays.map(Number) : [];
+  if (days.length && !days.includes(day)) return false;
+  const start = Number(band.start_minute);
+  const end = Number(band.end_minute);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
+  if (start === end) return true;
+  if (start < end) return minutes >= start && minutes < end;
+  return minutes >= start || minutes < end;
+}
+
+// 从账号接口返回的 display_pricing 实时取当前时段单价；峰谷按北京时间/接口时区自动判断。
+function pricingForNow(dp, now) {
+  if (!dp || typeof dp !== "object") return null;
+  if (dp.mode === "time_tiered" && Array.isArray(dp.bands) && dp.bands.length) {
+    const clock = zonedClock(now, dp.timezone || "Asia/Shanghai");
+    const band = dp.bands.find(b => bandMatches(b, clock.day, clock.minutes));
+    if (!band || !band.rates) return null;
+    const inputs = dp.bands.map(b => Number(b.rates && b.rates.input)).filter(Number.isFinite);
+    const lo = Math.min(...inputs);
+    const hi = Math.max(...inputs);
+    const cur = Number(band.rates.input);
+    const label = hi > lo ? (cur >= hi ? "峰时价" : cur <= lo ? "谷时价" : "当前时段价") : "当前时段价";
+    return { rates: band.rates, label };
+  }
+  if (dp.mode === "context_tiered" && Array.isArray(dp.bands)) {
+    const hit = dp.bands.find(b => b && b.rates);
+    if (hit) return { rates: hit.rates, label: "当前档位" };
+  }
+  if (dp.rates) return { rates: dp.rates, label: "固定价" };
+  return null;
+}
+
+function estimateTokens(item, remainingUnits, now) {
+  if (item.kind === "requests") return null;
+  const p = pricingForNow(item.pricing, now);
+  if (!p) return null;
+  const input = Number(p.rates.input || 0) / 1e6;
+  const output = Number(p.rates.output || 0) / 1e6;
+  const cacheRead = Number(p.rates.cache_read || 0) / 1e6;
+  if (!(input > 0) || !(output > 0)) return null;
+  const perM = (TOKEN_MIX.input * input + TOKEN_MIX.output * output + TOKEN_MIX.cacheRead * cacheRead) / TOKEN_MIX_TOTAL;
+  if (!(perM > 0)) return null;
+  return { millions: (remainingUnits / 1e6) / perM, label: p.label };
+}
+
+function fmtTokenEstimate(millions) {
+  if (!Number.isFinite(millions) || millions <= 0) return "0";
+  if (millions >= 1000) return `${(millions / 1000).toFixed(2)}B`;
+  if (millions >= 10) return `${Math.round(millions)}M`;
+  if (millions >= 1) return `${millions.toFixed(1)}M`;
+  return `${Math.max(1, Math.round(millions * 1000))}K`;
 }
 
 function fmtAllowance(item, raw, minDigits = 0, maxDigits = 2) {
@@ -248,19 +328,21 @@ function renderAllowances(plan, win) {
   const remainRatio = Number.isFinite(limitUnits) && limitUnits > 0 && Number.isFinite(remainingUnits)
     ? Math.max(0, Math.min(1, remainingUnits / limitUnits))
     : null;
-  const maxByGroup = new Map();
-  for (const item of list) {
-    const key = `${item.kind}:${item.currency}`;
-    maxByGroup.set(key, Math.max(maxByGroup.get(key) || 0, item.raw));
-  }
   const rolling = list.find(item => item.window === "rolling" && item.duration > 0);
   const note = rolling ? `${Math.round(rolling.duration / 86400)} 天滚动额度` : "单一模型折算上限";
+  const usedPct = remainRatio === null ? null : (1 - remainRatio) * 100;
+  const headNote = usedPct === null ? note : `已占用 ${usedPct.toFixed(2)}% · ${note}`;
+  const now = new Date();
   const items = list.map(item => {
-    const max = maxByGroup.get(`${item.kind}:${item.currency}`) || 0;
-    const width = max > 0 ? Math.max(0, Math.min(100, item.raw / max * 100)) : 0;
-    const remainHtml = remainRatio === null
+    const width = usedPct === null ? 0 : Math.max(0, Math.min(100, usedPct));
+    const remainRaw = remainRatio === null ? null : item.raw * remainRatio;
+    const tokenEst = remainRaw === null ? null : estimateTokens(item, remainRaw, now);
+    const remainHtml = remainRaw === null
       ? ""
-      : `<div class="limit-remain"><span>约剩</span><b>${esc(fmtAllowance(item, item.raw * remainRatio, 2, 2))}</b></div>`;
+      : `<div class="limit-remain">
+          <span>约剩 <b>${esc(fmtAllowance(item, remainRaw, 2, 2))}</b></span>
+          ${tokenEst ? `<span class="limit-est">≈ ${esc(fmtTokenEstimate(tokenEst.millions))} tokens <em>${esc(tokenEst.label)}</em></span>` : ""}
+        </div>`;
     return `
       <div class="limit-item">
         <div class="limit-top">
@@ -275,7 +357,7 @@ function renderAllowances(plan, win) {
     <div class="model-limits">
       <div class="model-limits-head">
         <span class="eyebrow">月度用量上限</span>
-        <span class="model-limits-note">${esc(note)}</span>
+        <span class="model-limits-note">${esc(headNote)}</span>
       </div>
       <div class="model-limits-grid">${items}</div>
     </div>`;
