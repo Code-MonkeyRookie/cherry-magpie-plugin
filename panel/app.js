@@ -77,6 +77,42 @@ function setCookieMsg(text, kind = "") {
   el.className = "msg" + (kind ? " " + kind : "");
 }
 
+// ---------- 主题：浅色 / 深色 / 跟随系统 ----------
+const THEME_MODES = ["system", "light", "dark"];
+const themeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+let themeMode = document.documentElement.getAttribute("data-theme-mode") || "system";
+if (!THEME_MODES.includes(themeMode)) themeMode = "system";
+
+function applyTheme(mode = themeMode) {
+  themeMode = THEME_MODES.includes(mode) ? mode : "system";
+  const root = document.documentElement;
+  const dark = themeMode === "dark" || (themeMode === "system" && themeMedia.matches);
+  root.setAttribute("data-theme-mode", themeMode);
+  root.setAttribute("data-theme", dark ? "dark" : "light");
+  document.querySelectorAll("[data-theme-choice]").forEach(btn => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.themeChoice === themeMode));
+  });
+}
+
+async function setThemeMode(mode) {
+  if (!THEME_MODES.includes(mode) || mode === themeMode) return;
+  applyTheme(mode);
+  try {
+    await api("api/preferences", "POST", { theme: mode });
+  } catch (e) {
+    console.warn("[cherry-dashboard] 保存主题偏好失败:", e);
+    toast("主题已切换，但偏好保存失败", "err");
+  }
+}
+
+document.querySelectorAll("[data-theme-choice]").forEach(btn => {
+  btn.addEventListener("click", () => setThemeMode(btn.dataset.themeChoice));
+});
+const onSystemThemeChange = () => { if (themeMode === "system") applyTheme("system"); };
+if (typeof themeMedia.addEventListener === "function") themeMedia.addEventListener("change", onSystemThemeChange);
+else if (typeof themeMedia.addListener === "function") themeMedia.addListener(onSystemThemeChange);
+applyTheme(themeMode);
+
 // ---------- 弹窗 ----------
 function openLogin() {
   $("login-mask").hidden = false;

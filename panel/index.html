@@ -1,10 +1,19 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme-mode="__THEME_MODE__" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
+<meta name="color-scheme" content="light dark">
 <title>CherryAI 账号看板</title>
+<script>
+(function () {
+  var mode = document.documentElement.getAttribute("data-theme-mode") || "system";
+  if (mode !== "light" && mode !== "dark" && mode !== "system") mode = "system";
+  var dark = mode === "dark" || (mode === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme-mode", mode);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+})();
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -26,6 +35,20 @@
       <div class="topbar-actions">
         <span class="last-refresh" id="last-refresh">上次刷新 —</span>
         <span class="conn" id="conn-state"><i></i>本地服务</span>
+        <div class="theme-switch" id="theme-switch" role="group" aria-label="界面主题">
+          <button type="button" data-theme-choice="system" title="跟随系统配色" aria-label="跟随系统配色" aria-pressed="true">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="3.2" width="11.6" height="7.6" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.8 13.4h4.4M8 10.8v2.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span>自动</span>
+          </button>
+          <button type="button" data-theme-choice="light" title="浅色" aria-label="浅色主题" aria-pressed="false">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.9" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.7v1.4M8 12.9v1.4M1.7 8h1.4M12.9 8h1.4M3.55 3.55l1 1M11.45 11.45l1 1M12.45 3.55l-1 1M4.55 11.45l-1 1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span>浅色</span>
+          </button>
+          <button type="button" data-theme-choice="dark" title="深色" aria-label="深色主题" aria-pressed="false">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.7A5.6 5.6 0 1 1 6.3 2.8a4.5 4.5 0 0 0 6.9 6.9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+            <span>深色</span>
+          </button>
+        </div>
         <button class="btn primary" id="add-btn" type="button">
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           添加账号
