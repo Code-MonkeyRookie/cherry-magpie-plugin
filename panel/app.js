@@ -23,6 +23,10 @@ async function api(path, method="GET", body){
   if (!r.ok) throw Object.assign(new Error(j.error || "request_failed"), {status:r.ok, body:j});
   return j;
 }
+const detail = e => {
+  const c = e && (e.cause?.code || e.cause?.message || e.cause);
+  return e.message + (c ? ` (${c})` : "");
+};
 
 // ---------- 极验 ----------
 function loadGeeTest(captchaId){
@@ -52,7 +56,7 @@ async function initCaptcha(){
     const cfg = await api("/api/config");
     captchaId = cfg.geetest_captcha_id || (cfg.captcha && cfg.captcha.geetest_captcha_id) || "";
     if (captchaId) loadGeeTest(captchaId);
-  }catch(e){ $("login-msg").textContent = "滑块初始化失败：" + e.message; $("login-msg").className = "msg err"; }
+  }catch(e){ $("login-msg").textContent = "滑块初始化失败：" + detail(e); $("login-msg").className = "msg err"; }
 }
 
 // ---------- 登录 ----------
@@ -231,4 +235,4 @@ async function loadAccounts(){
   render();
 }
 
-loadAccounts().catch(e => { $("empty").textContent = "加载失败：" + e.message; });
+loadAccounts().catch(e => { $("empty").textContent = "加载失败：" + detail(e); });
