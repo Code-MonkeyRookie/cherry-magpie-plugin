@@ -16,12 +16,6 @@ const fmtDay = iso => {
   const p = n => String(n).padStart(2, "0");
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())}`;
 };
-// 额度单位是 1e-8 元；保留最多 4 位小数（至少 2 位），避免把 0.1845 这类额度粗暴截成 0.18。
-const fmtQuotaYuan = units => {
-  const v = (Number(units) || 0) / 1e8;
-  const [int, frac = ""] = v.toFixed(4).split(".");
-  return `${int}.${frac.replace(/0+$/, "").padEnd(2, "0")}`;
-};
 const fmtRefreshStamp = value => {
   if (!value) return "—";
   const d = value instanceof Date ? value : new Date(value);
@@ -249,7 +243,6 @@ function renderAccount(a) {
       <div class="quota-head"><span class="eyebrow">本月剩余额度</span><b class="quota-pct">${pct.toFixed(2)}%</b></div>
       <div class="bar"><i style="width:${pct.toFixed(2)}%"></i></div>
       <div class="quota-meta">
-        <span>可用 ${fmtQuotaYuan(w.remaining_units)} / ${fmtQuotaYuan(w.limit_units)} 元</span>
         <span>${fmt(w.next_recovery_at)} 重置</span>
       </div>`;
   }
