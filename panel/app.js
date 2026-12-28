@@ -201,6 +201,77 @@ function quotaWindow(plans) {
   return { ent, pool, win };
 }
 
+// 套餐模型自带的「月度用量上限」：money 用 display_limit_units（单位 1e-6 元），requests 用 limit_units（次数）。
+function modelAllowances(plan) {
+  const models = Array.isArray(plan && plan.models) ? plan.models : [];
+  const list = [];
+  for (const m of models) {
+    const a = m && m.monthly_allowance;
+    if (!a) continue;
+    const requests = a.measurement_kind === "requests";
+    const raw = Number(requests ? a.limit_units : a.display_limit_units);
+    if (!Number.isFinite(raw) || raw <= 0) continue;
+    list.push({
+      id: m.id || m.display_name || "",
+      name: m.display_name || m.id || "未知模型",
+      kind: requests ? "requests" : "money",
+      currency: a.currency || "CNY",
+      raw,
+      window: a.window_type || "",
+      duration: Number(a.duration_seconds) || 0
+    });
+  }
+  return list;
+}
+
+function fmtAllowance(item) {
+  if (item.kind === "requests") return `${item.raw} 次`;
+  const value = item.raw / 1e6;
+  try {
+    return new Intl.NumberFormat("zh-CN", {
+      style: "currency",
+      currency: item.currency || "CNY",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+      currencyDisplay: "narrowSymbol"
+    }).format(value);
+  } catch {
+    return `¥${Number(value.toFixed(2))}`;
+  }
+}
+
+function renderAllowances(plan) {
+  const list = modelAllowances(plan);
+  if (!list.length) return "";
+  const maxByGroup = new Map();
+  for (const item of list) {
+    const key = `${item.kind}:${item.currency}`;
+    maxByGroup.set(key, Math.max(maxByGroup.get(key) || 0, item.raw));
+  }
+  const rolling = list.find(item => item.window === "rolling" && item.duration > 0);
+  const note = rolling ? `${Math.round(rolling.duration / 86400)} 天滚动额度` : "单一模型折算上限";
+  const items = list.map(item => {
+    const max = maxByGroup.get(`${item.kind}:${item.currency}`) || 0;
+    const width = max > 0 ? Math.max(0, Math.min(100, item.raw / max * 100)) : 0;
+    return `
+      <div class="limit-item">
+        <div class="limit-top">
+          <span class="limit-name" title="${esc(item.name)}">${esc(item.name)}</span>
+          <span class="limit-val"><span>最高</span>${esc(fmtAllowance(item))}</span>
+        </div>
+        <div class="limit-track" aria-hidden="true"><i style="width:${width.toFixed(2)}%"></i></div>
+      </div>`;
+  }).join("");
+  return `
+    <div class="model-limits">
+      <div class="model-limits-head">
+        <span class="eyebrow">月度用量上限</span>
+        <span class="model-limits-note">${esc(note)}</span>
+      </div>
+      <div class="model-limits-grid">${items}</div>
+    </div>`;
+}
+
 const ICON_REFRESH = `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7M13.2 2.4v2.9h-2.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ICON_TRASH = `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.8 4.4h10.4M6.2 4.4V3.1h3.6v1.3M4.2 4.4l.6 8.2h6.4l.6-8.2M6.6 6.8v3.6M9.4 6.8v3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ICON_CHEVRON = `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4.5 6.2L8 9.7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -291,6 +362,8 @@ function renderAccount(a) {
       </div>
     </div>
 
+    ${renderAllowances(plan)}
+
     <details class="usage">
       <summary>
         <span class="more-label">套餐权益与请求记录</span>
@@ -319,17 +392,14 @@ function renderAccount(a) {
 }
 
 function renderStats() {
-  let active = 0, cost = 0;
+  let active = 0;
   for (const a of accounts) {
     const plans = ((a.snapshot || {}).plans || {}).data || {};
     const ent = (plans.entitlements || [])[0];
     if (ent && ent.state === "active") active++;
-    const usage = (((a.snapshot || {}).usage || {}).data || { items: [] }).items || [];
-    for (const u of usage) cost += (u.charged_units || 0) / 1e8;
   }
   $("stat-accounts").textContent = accounts.length;
   $("stat-active").textContent = active;
-  $("stat-cost").textContent = "¥" + cost.toFixed(2);
 }
 
 function render() {
