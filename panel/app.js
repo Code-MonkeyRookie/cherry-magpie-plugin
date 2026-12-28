@@ -65,6 +65,28 @@ function setMsg(text, kind = "") {
   el.className = "msg" + (kind ? " " + kind : "");
 }
 
+function setCookieMsg(text, kind = "") {
+  const el = $("cookie-msg");
+  el.textContent = text || "";
+  el.className = "msg" + (kind ? " " + kind : "");
+}
+
+// ---------- 弹窗页签 ----------
+function setTab(name) {
+  const isCookie = name !== "sms";
+  $("tab-cookie").classList.toggle("active", isCookie);
+  $("tab-sms").classList.toggle("active", !isCookie);
+  $("tab-cookie").setAttribute("aria-selected", String(isCookie));
+  $("tab-sms").setAttribute("aria-selected", String(!isCookie));
+  $("pane-cookie").hidden = !isCookie;
+  $("pane-sms").hidden = isCookie;
+  $("cookie-btn").hidden = !isCookie;
+  $("code-btn").hidden = isCookie;
+  if (!isCookie) initCaptcha();
+}
+$("tab-cookie").onclick = () => setTab("cookie");
+$("tab-sms").onclick = () => setTab("sms");
+
 // ---------- 极验 ----------
 function initWidget() {
   initGeetest4({ captchaId, product: "popup", language: "zho", protocol: "https://" }, obj => {
@@ -111,13 +133,15 @@ async function initCaptcha() {
 function openLogin() {
   $("login-mask").hidden = false;
   setMsg("");
-  initCaptcha();
-  setTimeout(() => $("phone").focus(), 60);
+  setCookieMsg("");
+  setTab("cookie");
+  setTimeout(() => $("cookie").focus(), 60);
 }
 
 function closeLogin() {
   $("login-mask").hidden = true;
   setMsg("");
+  setCookieMsg("");
 }
 
 function resetLoginForm() {
@@ -131,6 +155,8 @@ function resetLoginForm() {
   $("code").value = "";
   $("code").disabled = true;
   $("code-btn").disabled = true;
+  $("cookie").value = "";
+  setCookieMsg("");
 }
 
 $("add-btn").onclick = openLogin;
@@ -138,6 +164,36 @@ $("empty-add").onclick = openLogin;
 $("login-close").onclick = closeLogin;
 $("login-mask").addEventListener("click", e => { if (e.target === $("login-mask")) closeLogin(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("login-mask").hidden) closeLogin(); });
+
+// ---------- Cookie 登录 ----------
+$("cookie-btn").onclick = async () => {
+  setCookieMsg("");
+  const cookie = $("cookie").value.trim();
+  if (!cookie) { setCookieMsg("请先粘贴 Cookie 或会话值", "err"); $("cookie").focus(); return; }
+  const btn = $("cookie-btn");
+  btn.disabled = true;
+  btn.textContent = "验证中…";
+  try {
+    const r = await api("/api/login/cookie", "POST", { cookie });
+    if (r.ok) {
+      closeLogin();
+      resetLoginForm();
+      await loadAccounts();
+      toast("账号已添加", "ok");
+    } else {
+      btn.disabled = false;
+      btn.textContent = "验证并添加账号";
+      setCookieMsg("添加失败：" + (errMessage(r) || "未知错误"), "err");
+    }
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = "验证并添加账号";
+    setCookieMsg("添加失败：" + e.message, "err");
+  }
+};
+$("cookie").addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") $("cookie-btn").click();
+});
 
 // ---------- 登录 ----------
 function startCountdown() {

@@ -65,7 +65,7 @@
         </svg>
       </div>
       <h2>还没有账号</h2>
-      <p>点击右上角「添加账号」，用手机号 + 短信验证码登录即可开始</p>
+      <p>点击右上角「添加账号」，粘贴浏览器 Cookie 或用手机号登录即可开始</p>
       <button class="btn primary" id="empty-add" type="button">添加第一个账号</button>
     </section>
   </div>
@@ -76,33 +76,55 @@
     <div class="modal-head">
       <div>
         <h2 id="login-title">添加账号</h2>
-        <p class="modal-sub">CherryAI 官方短信验证码登录，会话只保存在本机</p>
+        <p class="modal-sub">粘贴 Cookie 或短信验证码登录，会话只保存在本机</p>
       </div>
       <button class="icon-btn" id="login-close" type="button" aria-label="关闭">
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
     </div>
-    <div class="modal-body">
-      <div class="field">
-        <label for="phone">手机号</label>
-        <input id="phone" type="tel" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="请输入 11 位手机号">
-      </div>
-      <div class="agree">
-        <input type="checkbox" id="agree">
-        <label for="agree">我已阅读并同意 <a href="https://cherryai.com.cn/legal/cherrystudio/terms" target="_blank" rel="noreferrer">《用户协议》</a> 和 <a href="https://cherryai.com.cn/legal/cherrystudio/account-privacy" target="_blank" rel="noreferrer">《隐私协议》</a></label>
-      </div>
-      <div id="captcha-box"></div>
-      <div class="field">
-        <label for="code">短信验证码</label>
-        <div class="code-row">
-          <input id="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码" disabled>
-          <button class="btn" id="send-btn" type="button">获取验证码</button>
-        </div>
-      </div>
-      <div class="msg" id="login-msg" role="status"></div>
+    <div class="tabs" role="tablist">
+      <button class="tab active" id="tab-cookie" type="button" role="tab" aria-selected="true">粘贴 Cookie</button>
+      <button class="tab" id="tab-sms" type="button" role="tab" aria-selected="false">短信验证码</button>
     </div>
+
+    <div class="modal-body">
+      <div class="pane" id="pane-cookie">
+        <ol class="steps">
+          <li>用浏览器打开 <a href="https://cloud.cherryai.com.cn" target="_blank" rel="noreferrer">cloud.cherryai.com.cn</a> 并登录账号。</li>
+          <li>按 <kbd>F12</kbd> 打开开发者工具 → 顶部选 <b>Application（应用）</b> → 左侧 <b>Cookies</b> → <code>https://cloud.cherryai.com.cn</code>。</li>
+          <li>找到 <code>__Host-cherry_cloud_web_session</code>，复制它的 <b>Value</b> 粘贴到下面；也可以粘贴 Network 请求头里整行 <code>Cookie: …</code>（会自动识别 session 和 csrf）。</li>
+        </ol>
+        <div class="field">
+          <label for="cookie">Cookie / 会话值</label>
+          <textarea id="cookie" rows="4" spellcheck="false" autocomplete="off" placeholder="__Host-cherry_cloud_web_session=..."></textarea>
+        </div>
+        <div class="msg" id="cookie-msg" role="status"></div>
+      </div>
+
+      <div class="pane" id="pane-sms" hidden>
+        <div class="field">
+          <label for="phone">手机号</label>
+          <input id="phone" type="tel" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="请输入 11 位手机号">
+        </div>
+        <div class="agree">
+          <input type="checkbox" id="agree">
+          <label for="agree">我已阅读并同意 <a href="https://cherryai.com.cn/legal/cherrystudio/terms" target="_blank" rel="noreferrer">《用户协议》</a> 和 <a href="https://cherryai.com.cn/legal/cherrystudio/account-privacy" target="_blank" rel="noreferrer">《隐私协议》</a></label>
+        </div>
+        <div id="captcha-box"></div>
+        <div class="field">
+          <label for="code">短信验证码</label>
+          <div class="code-row">
+            <input id="code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 位验证码" disabled>
+            <button class="btn" id="send-btn" type="button">获取验证码</button>
+          </div>
+        </div>
+        <div class="msg" id="login-msg" role="status"></div>
+      </div>
+    </div>
+
     <div class="modal-foot">
-      <button class="btn primary block" id="code-btn" type="button" disabled>登录并添加</button>
+      <button class="btn primary block" id="cookie-btn" type="button">验证并添加账号</button>
+      <button class="btn primary block" id="code-btn" type="button" disabled hidden>登录并添加</button>
     </div>
   </div>
 </div>
