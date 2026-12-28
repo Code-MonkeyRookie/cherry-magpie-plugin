@@ -9,6 +9,11 @@ const fmt = iso => {
   const p = n => String(n).padStart(2, "0");
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
+const fmtClock = ms => {
+  const d = new Date(ms);
+  const p = n => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---------- 通用 ----------
@@ -349,7 +354,17 @@ async function autoRefreshAccounts() {
     autoRefreshing = false;
   }
 }
-setInterval(autoRefreshAccounts, 60 * 1000);
+const AUTO_REFRESH_MS = 60 * 1000;
+let nextRefreshAt = Date.now() + AUTO_REFRESH_MS;
+function renderNextRefresh() {
+  $("next-refresh").textContent = `下次刷新 ${fmtClock(nextRefreshAt)}`;
+}
+renderNextRefresh();
+setInterval(() => {
+  nextRefreshAt = Date.now() + AUTO_REFRESH_MS;
+  renderNextRefresh();
+  autoRefreshAccounts();
+}, AUTO_REFRESH_MS);
 
 loadAccounts().catch(e => {
   $("conn-state").className = "conn bad";
