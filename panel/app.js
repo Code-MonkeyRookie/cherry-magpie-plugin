@@ -1,11 +1,4 @@
 let accounts = [];
-let attemptId = null;
-let geetestObj = null;
-let geetestValidate = null;
-let captchaId = "";
-let captchaLoading = false;
-let countdown = 0;
-let countdownTimer = null;
 let toastTimer = null;
 
 const $ = id => document.getElementById(id);
@@ -59,102 +52,25 @@ function toast(text, kind = "") {
   toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
 }
 
-function setMsg(text, kind = "") {
-  const el = $("login-msg");
-  el.textContent = text || "";
-  el.className = "msg" + (kind ? " " + kind : "");
-}
-
 function setCookieMsg(text, kind = "") {
   const el = $("cookie-msg");
   el.textContent = text || "";
   el.className = "msg" + (kind ? " " + kind : "");
 }
 
-// ---------- 弹窗页签 ----------
-function setTab(name) {
-  const isCookie = name !== "sms";
-  $("tab-cookie").classList.toggle("active", isCookie);
-  $("tab-sms").classList.toggle("active", !isCookie);
-  $("tab-cookie").setAttribute("aria-selected", String(isCookie));
-  $("tab-sms").setAttribute("aria-selected", String(!isCookie));
-  $("pane-cookie").hidden = !isCookie;
-  $("pane-sms").hidden = isCookie;
-  $("cookie-btn").hidden = !isCookie;
-  $("code-btn").hidden = isCookie;
-  if (!isCookie) initCaptcha();
-}
-$("tab-cookie").onclick = () => setTab("cookie");
-$("tab-sms").onclick = () => setTab("sms");
-
-// ---------- 极验 ----------
-function initWidget() {
-  initGeetest4({ captchaId, product: "popup", language: "zho", protocol: "https://" }, obj => {
-    geetestObj = obj;
-    window.__gt = obj;
-    obj.onReady(() => {
-      try { obj.appendTo("#captcha-box"); } catch (e) {
-        const el = document.querySelector(".geetest_captcha");
-        const box = $("captcha-box");
-        if (el && box) box.appendChild(el);
-      }
-    });
-    obj.onSuccess(() => { geetestValidate = obj.getValidate(); });
-    obj.onError(() => { geetestValidate = null; });
-    obj.onClose(() => { geetestValidate = null; });
-  });
-}
-
-function loadGeeTest() {
-  if (window.initGeetest4) { initWidget(); return; }
-  const s = document.createElement("script");
-  s.src = "https://static.geetest.com/v4/gt4.js";
-  s.onload = initWidget;
-  s.onerror = () => setMsg("滑块脚本加载失败，请检查网络后重试", "err");
-  document.head.appendChild(s);
-}
-
-async function initCaptcha() {
-  if (captchaId || captchaLoading) return;
-  captchaLoading = true;
-  try {
-    const cfg = await api("/api/config");
-    captchaId = cfg.geetest_captcha_id || (cfg.captcha && cfg.captcha.geetest_captcha_id) || "";
-    if (captchaId) loadGeeTest();
-    else setMsg("滑块配置缺失，暂时无法登录", "err");
-  } catch (e) {
-    setMsg("滑块初始化失败：" + detail(e), "err");
-  } finally {
-    captchaLoading = false;
-  }
-}
-
 // ---------- 弹窗 ----------
 function openLogin() {
   $("login-mask").hidden = false;
-  setMsg("");
   setCookieMsg("");
-  setTab("cookie");
   setTimeout(() => $("cookie").focus(), 60);
 }
 
 function closeLogin() {
   $("login-mask").hidden = true;
-  setMsg("");
   setCookieMsg("");
 }
 
 function resetLoginForm() {
-  attemptId = null;
-  geetestValidate = null;
-  countdown = 0;
-  clearInterval(countdownTimer);
-  const send = $("send-btn");
-  send.disabled = false;
-  send.textContent = "获取验证码";
-  $("code").value = "";
-  $("code").disabled = true;
-  $("code-btn").disabled = true;
   $("cookie").value = "";
   setCookieMsg("");
 }
@@ -165,7 +81,7 @@ $("login-close").onclick = closeLogin;
 $("login-mask").addEventListener("click", e => { if (e.target === $("login-mask")) closeLogin(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("login-mask").hidden) closeLogin(); });
 
-// ---------- Cookie 登录 ----------
+// ---------- 粘贴 Cookie 添加账号 ----------
 $("cookie-btn").onclick = async () => {
   setCookieMsg("");
   const cookie = $("cookie").value.trim();
@@ -193,93 +109,6 @@ $("cookie-btn").onclick = async () => {
 };
 $("cookie").addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key === "Enter") $("cookie-btn").click();
-});
-
-// ---------- 登录 ----------
-function startCountdown() {
-  countdown = 60;
-  const btn = $("send-btn");
-  btn.disabled = true;
-  btn.textContent = `重发（${countdown}s）`;
-  clearInterval(countdownTimer);
-  countdownTimer = setInterval(() => {
-    countdown--;
-    if (countdown <= 0) {
-      clearInterval(countdownTimer);
-      btn.disabled = false;
-      btn.textContent = "获取验证码";
-    } else {
-      btn.textContent = `重发（${countdown}s）`;
-    }
-  }, 1000);
-}
-
-$("send-btn").onclick = async () => {
-  if (countdown > 0) return;
-  setMsg("");
-  const phone = $("phone").value.trim();
-  const agree = $("agree").checked;
-  if (!/^1[3-9]\d{9}$/.test(phone)) { setMsg("请输入正确的 11 位手机号", "err"); $("phone").focus(); return; }
-  if (!agree) { setMsg("请先勾选同意协议", "err"); return; }
-  if (!geetestValidate) {
-    if (geetestObj) geetestObj.verify();
-    setMsg("请先完成滑块验证", "err");
-    return;
-  }
-  const btn = $("send-btn");
-  const oldText = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = "发送中…";
-  try {
-    const r = await api("/api/login/start", "POST", { phone, agreements_accepted: agree, captcha: geetestValidate });
-    if (r.attempt_id) {
-      attemptId = r.attempt_id;
-      $("code").disabled = false;
-      $("code-btn").disabled = false;
-      setMsg("验证码已发送，请注意查收", "ok");
-      $("code").focus();
-      startCountdown();
-    } else {
-      btn.disabled = false;
-      btn.textContent = oldText;
-      setMsg("发送失败：" + (errMessage(r) || "未知错误"), "err");
-    }
-  } catch (e) {
-    btn.disabled = false;
-    btn.textContent = oldText;
-    setMsg("发送失败：" + e.message, "err");
-  }
-};
-
-$("code-btn").onclick = async () => {
-  setMsg("");
-  const code = $("code").value.trim();
-  if (!attemptId || !/^\d{4,6}$/.test(code)) { setMsg("请输入收到的验证码", "err"); $("code").focus(); return; }
-  const btn = $("code-btn");
-  btn.disabled = true;
-  btn.textContent = "登录中…";
-  try {
-    const r = await api("/api/login/complete", "POST", { attempt_id: attemptId, code });
-    if (r.ok) {
-      setMsg("登录成功", "ok");
-      closeLogin();
-      resetLoginForm();
-      await loadAccounts();
-      toast("账号已添加", "ok");
-    } else {
-      btn.disabled = false;
-      btn.textContent = "登录并添加";
-      setMsg("登录失败：" + (errMessage(r) || "未知错误"), "err");
-    }
-  } catch (e) {
-    btn.disabled = false;
-    btn.textContent = "登录并添加";
-    setMsg("登录失败：" + e.message, "err");
-  }
-};
-
-$("code").addEventListener("keydown", e => {
-  if (e.key === "Enter" && !$("code-btn").disabled) $("code-btn").click();
 });
 
 // ---------- 渲染 ----------
