@@ -79,6 +79,7 @@ magpie plugin add github:Code-MonkeyRookie/cherry-magpie-plugin
 
 - **页面空白 / 显示「127.0.0.1 拒绝连接」**：插件宿主被其他一直报错的插件拖住（登录失败反复重试、返回 401 的供应商），排在后面的页面插件迟迟加载不上，本地服务也就起不来。先把一直报错的插件停掉或移除，再重启 Magpie；查看插件日志里本插件是否打印了「看板本地服务已监听」。
 - **侧栏图标不显示**：顶层 `magpie.icon` 只认 `https://` 地址或 `data:image/…` URI，不认本地文件路径；`page.icon` 是插件包内路径，文件要放在 `page/` 目录下（写指向 `assets/` 等外部目录的路径不会被提供）。
+- **点「获取验证码」报获取授权失败**：登录需要先向 Zitadel 授权端点（`auth.cherryai.com.cn/oauth/v2/authorize`）拿 `authRequest`。插件已直连授权端点，不再依赖可能 503 的云端 `/account/login` 入口；若仍失败，稍等片刻重试。
 - **端口被占**：服务复用已有实例或等待旧宿主释放，不会换端口；若 6 秒后仍起不来，先退出其他 Magpie 宿主（命令行 / 桌面端）再重启 Magpie。
 
 ## 已知限制
