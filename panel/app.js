@@ -587,6 +587,18 @@ function render() {
   });
 }
 
+async function loadHolidayTable() {
+  try {
+    const r = await fetch("api/holidays", { cache: "no-store" });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (!j || !Array.isArray(j.dates)) return;
+    for (const d of j.dates) {
+      if (typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) CN_HOLIDAYS.add(d);
+    }
+  } catch {}
+}
+
 async function loadAccounts() {
   const r = await api("api/accounts");
   accounts = r.accounts || [];
@@ -631,7 +643,11 @@ setInterval(() => {
   autoRefreshAccounts();
 }, AUTO_REFRESH_MS);
 
-loadAccounts().catch(e => {
+async function boot() {
+  await loadHolidayTable();
+  await loadAccounts();
+}
+boot().catch(e => {
   $("conn-state").className = "conn bad";
   $("conn-state").innerHTML = "<i></i>本地服务未连接";
   $("empty").hidden = false;
