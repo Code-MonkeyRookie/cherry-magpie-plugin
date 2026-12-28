@@ -1,0 +1,77 @@
+# Cherry 看板（Magpie 插件）
+
+CherryAI 多账号本地看板的 Magpie 插件形态。在 Magpie 窗口侧栏加一个「Cherry 看板」标签，并排查看多个账号的套餐、额度、订阅状态、在线设备与近期请求记录。
+
+## 它做什么 / 不做什么
+
+- **做**：短信验证码登录 CherryAI；在本地保管多个账号的会话；代理账号中心的只读接口（套餐、额度、订阅、设备数、请求记录）。
+- **不做**：不注册模型供应商、不接模型网关、不转发任何对话请求；看板数据全部来自账号中心网页接口。
+
+## 为什么是两层结构
+
+Magpie 页面插件跑在 `sandbox="allow-scripts"` 的沙箱 frame 里：`connect-src 'none'`，没有 `fetch`、不能内嵌框架、不能读写存储，只能通过 bridge 读 Magpie 白名单内的数据。所以纯页面拿不到 CherryAI 账号数据。
+
+本插件采用社区已验证的双层结构（参照 magpie-chat / cospi 插件）：
+
+1. **Bun 宿主层**：`index.mjs` 在模块加载时就启动一个只监听 `127.0.0.1` 的本地服务。账号接口代理、会话保管都在这一层。
+2. **页面层**：`page/index.html` 是沙箱里的带路页，先读 bridge 给出的 `magpie.service`（Magpie web 在自己地址上替本服务转发，远程也能用），拿不到再回退到 `127.0.0.1:3478`；`panel/` 是真正的看板 UI。
+
+```
+magpie 窗口
+ └─ 沙箱 frame（page/）         无网络，只负责导航
+     └─ 优先跳 magpie.service 转发地址；否则 127.0.0.1:3478
+          本地服务（lib/server.mjs，Bun）
+          ├─ / 静态面板         panel/index.html · app.js · style.css
+          └─ /api/* 只读代理    转发到 cloud.cherryai.com.cn / accounts.cherryai.com.cn
+```
+
+## 目录结构
+
+```
+cherry-magpie-plugin/
+├── package.json        # magpie.page 声明、插件名、图标与简介
+├── index.mjs          # 宿主入口：模块加载时启动本地服务，不返回供应商钩子
+├── lib/
+│   └── server.mjs     # 回环本地服务：登录流程、会话存储、只读接口代理、静态面板
+├── page/
+│   ├── index.html      # 沙箱带路页
+│   └── boot.js         # 读取 magpie.service / 端口并导航到本地服务
+├── panel/              # 本地服务托管的看板面板
+│   ├── index.html
+│   ├── app.js
+│   └── style.css
+└── assets/
+    └── icon.png        # 插件图标
+```
+
+包内不含任何账号、会话或个人数据；首次运行时本地账号列表为空，由使用者自己短信登录。
+
+## 安装
+
+先解压出文件夹（Magpie 不直接吃 zip 包），再就地加载文件夹：
+
+```bash
+magpie plugin add ./cherry-magpie-plugin
+```
+
+或在应用里：插件 → 添加插件 → 填入**解压后的文件夹路径**。装好后侧栏「插件」分组里出现「Cherry 看板」。
+
+## 端口与选项
+
+- 本地服务默认监听 `127.0.0.1:3478`，只接受本机回环请求；非不透明 Origin 的外部来源会被 403 拒绝。
+- 选项在 `plugins.json` 该项里覆盖：`{ "port": 3478, "host": "127.0.0.1" }`。
+- **远程访问**：从另一台电脑打开 Magpie 窗口时，带路页优先走 bridge 给出的 `magpie.service` 转发地址；旧版 Magpie 不提供该地址时，页面会提示 SSH 端口转发（`ssh -N -L 3478:127.0.0.1:3478 <用户>@<主机>`）。一般不需要把 `host` 改成 `0.0.0.0`：绑局域网会把账号会话暴露到内网。
+
+## 数据与敏感信息
+
+- **插件包本身不含任何个人信息**：没有预置账号、手机号、会话 Cookie 或用量快照，可直接公开分享。
+- 使用者登录后，账号会话只保存在该使用者本机的 Magpie 配置目录：`~/.config/magpie/cherry-dashboard/accounts.json`（权限 600），不上报任何第三方。
+- 面板接口不向前端返回 session / csrf 字段；移除账号后本地记录即删除。
+- 会话过期后在面板里重新短信登录即可。
+
+## 已知限制
+
+- 沙箱带路页靠 `location.replace` 跳出沙箱；个别版本若拦截导航，页面上的外链可在浏览器中打开本地服务。
+- 短信登录的极验滑块需要真人滑过；短信下发 → 填码 → 换会话的完整链路需在本机实测一次。
+- 会话过期后卡片刷新会报错，重新登录即可。
+- 本插件只读取账号中心数据，不依赖 Magpie 自身配置的模型或供应商。
