@@ -1,6 +1,6 @@
 {
   "name": "cherry-account-dashboard",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "description": "CherryAI 多账号本地看板 Magpie 插件：套餐 / 额度 / 订阅状态 / 请求记录（只读，不注册供应商、不转发模型对话）",
   "type": "module",
   "main": "./index.mjs",
