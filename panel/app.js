@@ -9,10 +9,17 @@ const fmt = iso => {
   const p = n => String(n).padStart(2, "0");
   return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
-const fmtClock = ms => {
-  const d = new Date(ms);
+const fmtRefreshStamp = value => {
+  if (!value) return "—";
+  const d = value instanceof Date ? value : new Date(value);
+  if (isNaN(d)) return "—";
   const p = n => String(n).padStart(2, "0");
-  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  const now = new Date();
+  const sameDay = d.getFullYear() === now.getFullYear()
+    && d.getMonth() === now.getMonth()
+    && d.getDate() === now.getDate();
+  if (sameDay) return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  return `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -337,6 +344,7 @@ async function loadAccounts() {
   const r = await api("api/accounts");
   accounts = r.accounts || [];
   render();
+  renderLastRefresh();
   $("conn-state").className = "conn ok";
   $("conn-state").innerHTML = "<i></i>本地服务已连接";
 }
@@ -363,14 +371,16 @@ async function autoRefreshAccounts() {
   }
 }
 const AUTO_REFRESH_MS = 60 * 1000;
-let nextRefreshAt = Date.now() + AUTO_REFRESH_MS;
-function renderNextRefresh() {
-  $("next-refresh").textContent = `下次刷新 ${fmtClock(nextRefreshAt)}`;
+function renderLastRefresh() {
+  let latest = 0;
+  for (const a of accounts) {
+    const t = new Date(a.refreshed_at || a.added_at || 0).getTime();
+    if (Number.isFinite(t) && t > latest) latest = t;
+  }
+  $("last-refresh").textContent = `上次刷新 ${latest ? fmtRefreshStamp(latest) : "—"}`;
 }
-renderNextRefresh();
+renderLastRefresh();
 setInterval(() => {
-  nextRefreshAt = Date.now() + AUTO_REFRESH_MS;
-  renderNextRefresh();
   autoRefreshAccounts();
 }, AUTO_REFRESH_MS);
 
