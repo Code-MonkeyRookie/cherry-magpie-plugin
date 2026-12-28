@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>CherryAI 账号看板</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -37,15 +37,22 @@
   <div class="content">
     <section class="page-summary" id="overview" hidden>
       <div class="summary-title">
-        <h2>账号</h2>
-        <span class="summary-count"><span id="stat-accounts">0</span> 个</span>
+        <span class="eyebrow">账号总览</span>
+        <h2><span id="stat-accounts">0</span><span class="hero-unit">个账号</span></h2>
       </div>
       <div class="summary-meta">
-        <span><b id="stat-active">0</b> 个生效套餐</span>
-        <span class="summary-sep">·</span>
-        <span>累计费用 <b id="stat-cost">¥0.00</b></span>
-        <span class="summary-sep">·</span>
-        <span>会话只存本机</span>
+        <div class="metric">
+          <span>生效套餐</span>
+          <b><span id="stat-active">0</span> 个</b>
+        </div>
+        <div class="metric">
+          <span>累计费用</span>
+          <b id="stat-cost">¥0.00</b>
+        </div>
+        <div class="metric metric-note">
+          <span>隐私保护</span>
+          <b>会话只存本机</b>
+        </div>
       </div>
     </section>
 
