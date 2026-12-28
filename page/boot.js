@@ -15,6 +15,9 @@
   let port = DEFAULT_PORT;
   let service = "";
 
+  // 先等 bridge 完成握手：10 秒内没和 magpie 说过话，页面会被标记为没有回应。
+  try { await window.magpie?.ready; } catch { /* 旧版 magpie 没有 ready */ }
+
   try {
     const s = window.magpie?.service;
     if (typeof s === "string" && /^https?:\/\//.test(s)) service = s;
